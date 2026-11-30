@@ -140,6 +140,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .crono-item.feito .ci-label{text-decoration:line-through;color:var(--text3);}
 .crono-item .ci-freq{font-size:11px;color:var(--text3);margin-top:2px;}
 .crono-item .ci-quando{font-size:11px;color:var(--green);font-weight:700;margin-top:3px;}
+/* v35: tarefa periodica que venceu e ainda nao foi feita */
+.crono-item .ci-atrasada{font-size:11px;color:#8a5a00;background:#fff4d6;border-left:3px solid var(--orange,#e67e22);border-radius:5px;padding:4px 7px;margin-top:4px;font-weight:700;line-height:1.35;}
 /* v34 — MODO COM DESENHO. Linha alta, desenho e numero grandes,
    botao de som do tamanho de um dedo. */
 .crono-item.ci-big{align-items:center;padding:14px 12px;gap:10px;}
@@ -1476,6 +1478,8 @@ function salvarRegistro(){
 // num dia em que o cronograma não tem tarefas (ex.: domingo), a tarefa é ADIADA
 // para o próximo dia com cronograma. O ciclo seguinte continua contando da data nominal.
 function _pIso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+// v35: 2026-11-26 -> 26/11, para o selo de tarefa atrasada
+function _dataBRCurta(iso){ var p=String(iso||'').split('-'); return p.length===3?(p[2]+'/'+p[1]):''; }
 function _pParse(s){ var p=String(s).split('-'); return new Date(+p[0],+p[1]-1,+p[2]); }
 function _pAjusta(d,dias){
   if(!dias||!dias.length) return new Date(d);
@@ -1504,12 +1508,80 @@ function _pNominais(t,de,ate){
   }
   return out;
 }
-function periodicaCaiNoDia(t,dataStr,dias){
+// ================================================================
+// v35 — PERIODICA VENCIDA NAO SOME MAIS: FICA ATE SER FEITA
+//
+// Ate a v34 a periodica aparecia em UM unico dia. periodicaCaiNoDia
+// so devolvia true quando a data nominal ajustada era EXATAMENTE
+// hoje. Choveu na quarta, ninguem lavou: na quinta a tarefa tinha
+// sumido da tela e so voltava 15 dias depois. Para nao perder o
+// servico, a MJL tinha que entrar no Gestao e remarcar o dia a cada
+// imprevisto — era isso, e nao o calendario, que dava trabalho.
+//
+// Agora a conta e outra: em vez de perguntar "vence hoje?",
+// perguntamos "qual foi o ultimo vencimento ate hoje, e desde
+// entao alguem fez?". Se ninguem fez, a tarefa continua na tela,
+// marcada como ATRASADA, ate alguem marcar.
+//
+// A GRADE NAO SE MEXE. O proximo ciclo continua contado a partir da
+// data nominal, nao do dia em que foi feito. Quinzenal contratado e
+// duas vezes no mes: se re-ancorasse no atraso, cada imprevisto
+// empurraria o calendario inteiro para a frente e o condominio
+// receberia menos visitas no ano do que contratou.
+//
+// POR AREA, NAO POR TAREFA. "Lavacao Bloco 1 — andar 1 a 5" sao
+// cinco linhas (v22). Cada andar decide sozinho se continua na tela.
+// Fez tres andares e parou: os outros dois e que ficam pendentes.
+//
+// LIMITE: PERIODICA_ATRASO_MAX dias. Sem teto, uma tarefa esquecida
+// em marco ainda estaria na tela em dezembro, empurrando o que
+// importa para baixo. Vencido o teto, ela sai e o ciclo seguinte
+// assume — a MJL ve o buraco no relatorio do Gestao, que e o lugar
+// certo para cobrar, nao a tela de quem esta no posto.
+// ================================================================
+var PERIODICA_ATRASO_MAX = 90;
+
+// Ultimo vencimento (ja ajustado aos dias do cronograma) ate a data
+// dada. Devolve ISO, ou null se ainda nao venceu nenhuma vez.
+function periodicaVencimento(t,dataStr,dias){
   var alvo=_pParse(dataStr);
-  var de=new Date(alvo); de.setDate(de.getDate()-8);
+  var de=new Date(alvo); de.setDate(de.getDate()-(PERIODICA_ATRASO_MAX+8));
   var noms=_pNominais(t,de,alvo);
-  for(var i=0;i<noms.length;i++){ if(_pIso(_pAjusta(noms[i],dias))===dataStr) return true; }
+  var ultimo=null;
+  for(var i=0;i<noms.length;i++){
+    var e=_pIso(_pAjusta(noms[i],dias));
+    if(e<=dataStr&&(!ultimo||e>ultimo)) ultimo=e;
+  }
+  return ultimo;
+}
+
+// Essa linha ja foi marcada em algum dia ANTERIOR a hoje, depois de
+// ter vencido? O dia de hoje fica de fora de proposito: marcada hoje,
+// ela tem que continuar na tela com o ✅, nao sumir na hora do clique.
+function _pFeitaAntesDeHoje(itemId,vencIso,hojeStr){
+  var d=_pParse(vencIso), fim=_pParse(hojeStr);
+  var cid=String((typeof colAtual!=='undefined'&&colAtual&&colAtual.id)||'');
+  var guard=0;
+  while(d<fim&&guard++<400){
+    var f=lerLocal('mjl_crono_feitos_'+_pIso(d)+'_'+cid,[]);
+    if(f&&f.indexOf&&f.indexOf(itemId)>=0) return true;
+    d.setDate(d.getDate()+1);
+  }
   return false;
+}
+
+// Esta LINHA (tarefa, ou tarefa+area) aparece hoje?
+function periodicaItemAparece(itemId,vencIso,hojeStr){
+  if(!vencIso) return false;
+  if(vencIso===hojeStr) return true;           // vence hoje: sempre
+  var dif=Math.round((_pParse(hojeStr)-_pParse(vencIso))/864e5);
+  if(dif>PERIODICA_ATRASO_MAX) return false;   // atraso velho demais
+  return !_pFeitaAntesDeHoje(itemId,vencIso,hojeStr);
+}
+
+// Mantida para quem ainda chama pelo nome antigo (Gestao).
+function periodicaCaiNoDia(t,dataStr,dias){
+  return periodicaVencimento(t,dataStr,dias)===dataStr;
 }
 function proximasPeriodica(t,dias,qtd){
   qtd=qtd||3;
@@ -1686,17 +1758,26 @@ function cronogramasDeHoje(){
         lista.push({id:cr.id+'_'+_pre+'_'+ix,cliente:cr.cliente||'',tarefa:txt,frequencia:cr.nome||'',funcao:cr.funcao||'',visib:cr.visib,colabsIds:cr.colabsIds,colaboradorId:cr.colaboradorId,todos:cr.todos,cobertura:_cob,area:_area,icone:_iconeDaTarefa(t,txt)});
       });
       // v17: tarefas periódicas (15/15, 20/20, mensal) — só aparecem no dia calculado
+      // v35: cada LINHA decide sozinha se continua na tela (ver bloco
+      // PERIODICA VENCIDA). O vencimento e o mesmo para todas as areas
+      // da tarefa; o que muda de uma para outra e ter sido feita ou nao.
       (cr.periodicas||[]).forEach(function(t){
         if(!t||!t.texto) return;
-        if(!periodicaCaiNoDia(t,hojeStr,cr.dias||[])) return;
+        var _venc=periodicaVencimento(t,hojeStr,cr.dias||[]);
+        if(!_venc) return;
+        var _atr=(_venc<hojeStr)?_venc:'';
         var _ap=expandirAreas(t);
         if(_ap.length){
           _ap.forEach(function(nomeArea,k){
-            lista.push({id:cr.id+'_p'+t.id+'_a'+k,cliente:cr.cliente||'',tarefa:t.texto,frequencia:descPeriodica(t),periodica:true,area:nomeArea,funcao:cr.funcao||'',visib:cr.visib,colabsIds:cr.colabsIds,colaboradorId:cr.colaboradorId,todos:cr.todos,cobertura:_cob,icone:_iconeDaTarefa(t,t.texto)});
+            var _pid=cr.id+'_p'+t.id+'_a'+k;
+            if(!periodicaItemAparece(_pid,_venc,hojeStr)) return;
+            lista.push({id:_pid,cliente:cr.cliente||'',tarefa:t.texto,frequencia:descPeriodica(t),periodica:true,atrasadaDesde:_atr,area:nomeArea,funcao:cr.funcao||'',visib:cr.visib,colabsIds:cr.colabsIds,colaboradorId:cr.colaboradorId,todos:cr.todos,cobertura:_cob,icone:_iconeDaTarefa(t,t.texto)});
           });
           return;
         }
-        lista.push({id:cr.id+'_p'+t.id,cliente:cr.cliente||'',tarefa:t.texto,frequencia:descPeriodica(t),periodica:true,area:t.area||'',funcao:cr.funcao||'',visib:cr.visib,colabsIds:cr.colabsIds,colaboradorId:cr.colaboradorId,todos:cr.todos,cobertura:_cob,icone:_iconeDaTarefa(t,t.texto)});
+        var _pid0=cr.id+'_p'+t.id;
+        if(!periodicaItemAparece(_pid0,_venc,hojeStr)) return;
+        lista.push({id:_pid0,cliente:cr.cliente||'',tarefa:t.texto,frequencia:descPeriodica(t),periodica:true,atrasadaDesde:_atr,area:t.area||'',funcao:cr.funcao||'',visib:cr.visib,colabsIds:cr.colabsIds,colaboradorId:cr.colaboradorId,todos:cr.todos,cobertura:_cob,icone:_iconeDaTarefa(t,t.texto)});
       });
     } else if(cr.tarefa){
       lista.push(cr); // formato antigo, já é a tarefa direta
@@ -1782,6 +1863,7 @@ function renderCronograma(){
           <div class="ci-info">
             <div class="ci-label" style="font-size:15px;">${item.tarefa}</div>
             ${item.area?`<div class="ci-freq">📍 ${_escHTML(item.area)}</div>`:''}
+            ${!feito&&item.atrasadaDesde?`<div class="ci-atrasada">⏳ Era para ${_dataBRCurta(item.atrasadaDesde)} — ainda dá para fazer</div>`:''}
             ${quando?`<div class="ci-quando">✅ Feito às ${quando}</div>`:''}
             ${!feito&&cronoRascunho(item.id).fotos?`<div style="font-size:11px;color:var(--orange);font-weight:700;margin-top:3px;">📸 ${cronoRascunho(item.id).fotos} foto(s) já enviada(s) — falta confirmar</div>`:''}
           </div>
@@ -1792,7 +1874,8 @@ function renderCronograma(){
         <div class="ci-box">✓</div>
         <div class="ci-info">
           <div class="ci-label">${item.tarefa}</div>
-          <div class="ci-freq"${item.periodica?' style="color:#7b2d8b;font-weight:700;"':''}>${item.periodica?'🔁 ':''}${item.frequencia||'Diário'}${item.area?' · 📍 '+item.area:''}</div>
+          <div class="ci-freq"${item.periodica?' style="color:#7b2d8b;font-weight:700;"':''}>${item.frequencia||'Diário'}${item.area?' · 📍 '+item.area:''}</div>
+          ${!feito&&item.atrasadaDesde?`<div class="ci-atrasada">⏳ Era para ${_dataBRCurta(item.atrasadaDesde)} — ainda dá para fazer</div>`:''}
           ${quando?`<div class="ci-quando">✅ Feito às ${quando}</div>`:''}
           ${!feito&&cronoRascunho(item.id).fotos?`<div style="font-size:11px;color:var(--orange);font-weight:700;margin-top:3px;">📸 ${cronoRascunho(item.id).fotos} foto(s) já enviada(s) — falta confirmar</div>`:''}
           ${feito&&lerLocal('mjl_crono_obs_'+hoje2+'_'+item.id+'_'+(colAtual?.id||''),null)?`<div style="font-size:11px;color:var(--text2);background:#fff8e1;border-radius:6px;padding:4px 7px;margin-top:4px;">📝 ${lerLocal('mjl_crono_obs_'+hoje2+'_'+item.id+'_'+(colAtual?.id||''),'')}</div>`:''}
@@ -3024,7 +3107,7 @@ function initPonto(){
 checkOnline();
 
 // ===== v12: selinho de versão + contador da fila (diagnóstico visível) =====
-const APP_VERSAO='v34';
+const APP_VERSAO='v35';
 (function(){
   const b=document.createElement('div');
   b.id='mjl-versao-badge';
