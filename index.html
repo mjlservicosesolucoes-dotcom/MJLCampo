@@ -1791,6 +1791,21 @@ function cronogramasDeHoje(){
   });
   return lista;
 }
+// v37: o botao "Tentar de novo" da tela vazia. Busca de novo e
+// recarrega a tela. Se nao vier nada, diz isso em vez de ficar mudo.
+function tentarBaixarCronograma(btn){
+  if(btn){ btn.disabled=true; btn.textContent='⏳ Buscando…'; }
+  try{ enviarPendentes(); }catch(e){}
+  setTimeout(function(){
+    var achou = (lerLocal('mjl_cronogramas',[])||[]).length>0;
+    if(achou){ renderCronograma(); return; }
+    if(btn){
+      btn.disabled=false;
+      btn.textContent = navigator.onLine ? '🔄 Tentar de novo' : '📵 Sem internet — tentar de novo';
+    }
+  }, 3500);
+}
+
 function renderCronograma(){
   if(!colAtual) return;
   const cronos=cronogramasDeHoje();
@@ -1835,7 +1850,44 @@ function renderCronograma(){
 
   const el=document.getElementById('crono-locais');
   if(!meus.length&&!outros.length){
-    el.innerHTML='<div class="card" style="text-align:center;padding:28px"><div style="font-size:48px;margin-bottom:10px">📅</div><p style="color:var(--text3);font-size:14px">Nenhum cronograma definido ainda.<br>A MJL irá criar o seu em breve.</p></div>';
+    // ================================================================
+    // v37 — TELA VAZIA NAO PODE MENTIR
+    //
+    // Ate aqui, tela sem tarefa mostrava SEMPRE "Nenhum cronograma
+    // definido ainda. A MJL ira criar o seu em breve." — inclusive
+    // quando o cronograma existia e o celular e que nao tinha
+    // conseguido baixar (sem internet, ou o Android apagou os dados
+    // do site para liberar espaco).
+    //
+    // Em 28/11/2026 o Diego abriu o app num sabado de limpeza no
+    // Bandeirantes e disse que "nao tinha nada para fazer". O
+    // cronograma estava la, e funcionara no sabado anterior. A
+    // mensagem o convenceu de que nao havia trabalho, e o dia inteiro
+    // ficou sem registro — a MJL so descobriu dias depois.
+    //
+    // Sao dois casos diferentes e agora cada um tem a sua mensagem:
+    //   nada baixado  -> ALERTA, com botao de tentar de novo
+    //   baixado, mas nada para hoje -> aviso tranquilo, que e verdade
+    // ================================================================
+    var _baixados = lerLocal('mjl_cronogramas',[]);
+    var _temAlgo = Array.isArray(_baixados) && _baixados.length > 0;
+    if(!_temAlgo){
+      el.innerHTML =
+        '<div class="card" style="text-align:center;padding:26px 18px;border:2px solid var(--orange,#e67e22);background:#fff8ed;">'+
+        '<div style="font-size:46px;margin-bottom:8px">📡</div>'+
+        '<p style="color:#8a5a00;font-size:15px;font-weight:800;margin:0 0 8px;">Não consegui baixar o seu cronograma</p>'+
+        '<p style="color:var(--text2);font-size:13.5px;margin:0 0 16px;line-height:1.5;">'+
+        'Isso <strong>não quer dizer que não há trabalho hoje</strong>. O celular está sem os dados.<br><br>'+
+        'Confira a internet e toque no botão abaixo. Se continuar assim, <strong>avise a MJL antes de ir embora</strong>.</p>'+
+        '<button class="btn btn-primary" style="width:100%;padding:13px;" onclick="tentarBaixarCronograma(this)">🔄 Tentar de novo</button>'+
+        '</div>';
+    } else {
+      el.innerHTML =
+        '<div class="card" style="text-align:center;padding:28px">'+
+        '<div style="font-size:48px;margin-bottom:10px">📅</div>'+
+        '<p style="color:var(--text3);font-size:14px">Nada previsto para você hoje neste posto.<br>'+
+        'Se você acha que deveria ter tarefa hoje, avise a MJL.</p></div>';
+    }
     return;
   }
 
@@ -3184,7 +3236,7 @@ function initPonto(){
 checkOnline();
 
 // ===== v12: selinho de versão + contador da fila (diagnóstico visível) =====
-const APP_VERSAO='v36';
+const APP_VERSAO='v37';
 (function(){
   const b=document.createElement('div');
   b.id='mjl-versao-badge';
