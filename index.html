@@ -318,6 +318,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
       <div class="menu-btn orange" onclick="ir('scr-informativos')"><div class="mico">📢</div><div class="mlabel">Avisos</div><div class="msub" id="home-info-sub">Documentos</div></div>
       <div class="menu-btn" id="home-btn-superv" style="display:none;border-color:#7b2d8b;background:#f6eefa;" onclick="ir('scr-superv')"><div class="mico">🔎</div><div class="mlabel">Supervisão</div><div class="msub" id="home-superv-sub">Visita ao local</div></div>
       <div class="menu-btn" id="home-btn-avulso" style="display:none;border-color:#7b2d8b;background:#f6eefa;" onclick="ir('scr-avulsos')"><div class="mico">⭐</div><div class="mlabel">Serviços Extras</div><div class="msub" id="home-avulso-sub">Avulsos do dia</div></div>
+      <div class="menu-btn" style="border-color:#1e7e4a;background:#f0f8f3;" onclick="ir('scr-ad')"><div class="mico">📸</div><div class="mlabel">Antes e Depois</div><div class="msub" id="home-ad-sub">Registrar um serviço</div></div>
       <div class="menu-btn purple" onclick="ir('scr-ouvidoria')"><div class="mico">💬</div><div class="mlabel">Falar com MJL</div><div class="msub">Ouvidoria</div></div>
       <div class="menu-btn" style="border-color:#c8d8e8;background:#f0f4f8;" onclick="ir('scr-config')"><div class="mico">⚙️</div><div class="mlabel">Configurar</div><div class="msub">URL do sistema</div></div>
     </div>
@@ -558,6 +559,85 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
   </div>
 
   <!-- CHAMADOS -->
+  <!-- ============ ANTES E DEPOIS (v39) ============ -->
+  <div class="screen" id="scr-ad">
+    <button class="btn btn-ghost" style="margin-bottom:14px;padding:10px;" onclick="ir('scr-home')">← Voltar</button>
+    <div class="card" style="margin-bottom:14px;">
+      <div class="card-title">📸 Antes e Depois</div>
+      <p style="font-size:13px;color:var(--text2);line-height:1.5;margin:0 0 12px;">
+        Fez alguma coisa além do cronograma? Registre aqui com a foto de antes e a de depois.
+        A MJL usa isso para mostrar ao síndico o que a equipe entregou no mês.
+      </p>
+      <button class="btn btn-green" style="width:100%;padding:14px;" onclick="adNovo()">➕ Registrar um serviço</button>
+    </div>
+    <div id="ad-lista"></div>
+  </div>
+
+  <div class="screen" id="scr-ad-novo">
+    <button class="btn btn-ghost" style="margin-bottom:14px;padding:10px;" onclick="adSair()">← Sair (o que você já fez fica salvo)</button>
+    <div class="card">
+      <div class="card-title">📸 Novo registro</div>
+
+      <div id="ad-local-area" style="margin-bottom:13px;">
+        <label style="font-size:13px;font-weight:700;color:var(--text2);display:block;margin-bottom:5px;">📍 Onde foi?</label>
+        <select id="ad-local" onchange="adGravaRasc()" style="width:100%;padding:12px;border-radius:var(--r-sm);border:1.5px solid var(--border);font-size:15px;font-family:inherit;background:#fff;"></select>
+      </div>
+
+      <div style="margin-bottom:13px;">
+        <label style="font-size:13px;font-weight:700;color:var(--text2);display:block;margin-bottom:5px;">O que você fez? *</label>
+        <input type="text" id="ad-oque" maxlength="120" oninput="adGravaRasc()"
+               placeholder="Ex.: Lavação da parede do play"
+               style="width:100%;padding:12px;border-radius:var(--r-sm);border:1.5px solid var(--border);font-size:15px;font-family:inherit;">
+      </div>
+
+      <div style="margin-bottom:13px;">
+        <label style="font-size:13px;font-weight:700;color:var(--text2);display:block;margin-bottom:6px;">Quem pediu?</label>
+        <div id="ad-chips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:7px;"></div>
+        <input type="text" id="ad-quem" maxlength="60" oninput="adGravaRasc()"
+               placeholder="ou escreva o nome (ex.: Seu Bento)"
+               style="width:100%;padding:11px 12px;border-radius:var(--r-sm);border:1.5px solid var(--border);font-size:14.5px;font-family:inherit;">
+      </div>
+
+      <div style="display:flex;gap:10px;margin-bottom:13px;">
+        <div style="flex:1;">
+          <div style="font-size:12px;font-weight:800;color:var(--red);margin-bottom:5px;">ANTES *</div>
+          <div id="ad-box-antes" onclick="adTirar('antes')" style="cursor:pointer;border:2px dashed #e3b4ad;border-radius:var(--r-sm);background:#fdf6f5;height:132px;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;">
+            <div style="font-size:30px;">📷</div><div style="font-size:11.5px;color:var(--text2);margin-top:3px;">tocar para tirar</div>
+          </div>
+        </div>
+        <div style="flex:1;">
+          <div style="font-size:12px;font-weight:800;color:var(--green);margin-bottom:5px;">DEPOIS *</div>
+          <div id="ad-box-depois" onclick="adTirar('depois')" style="cursor:pointer;border:2px dashed #a9d4bb;border-radius:var(--r-sm);background:#f3faf6;height:132px;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;">
+            <div style="font-size:30px;">📷</div><div style="font-size:11.5px;color:var(--text2);margin-top:3px;">tocar para tirar</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-bottom:14px;">
+        <label style="font-size:13px;font-weight:700;color:var(--text2);display:block;margin-bottom:5px;">Observação (opcional)</label>
+        <textarea id="ad-obs" rows="2" oninput="adGravaRasc()" placeholder="Algo que a MJL precise saber"
+          style="width:100%;padding:11px 12px;border-radius:var(--r-sm);border:1.5px solid var(--border);font-size:14.5px;font-family:inherit;resize:vertical;"></textarea>
+      </div>
+
+      <div id="ad-aviso"></div>
+      <button class="btn btn-green" id="ad-salvar" style="width:100%;padding:15px;font-size:16px;" onclick="adSalvar()">✅ Salvar registro</button>
+    </div>
+  </div>
+
+  <!-- câmera dentro do app: a foto nunca vira arquivo no celular -->
+  <div id="ad-camera" class="hidden" style="position:fixed;inset:0;z-index:9800;background:#000;display:flex;flex-direction:column;">
+    <div style="padding:12px 14px;color:#fff;font-size:15px;font-weight:800;display:flex;align-items:center;gap:10px;">
+      <span id="ad-cam-titulo" style="flex:1;">Foto</span>
+      <button onclick="adFecharCamera()" style="background:rgba(255,255,255,.2);color:#fff;border:none;border-radius:8px;padding:7px 13px;font-size:14px;font-weight:700;">Fechar</button>
+    </div>
+    <div style="flex:1;position:relative;overflow:hidden;">
+      <video id="ad-video" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover;background:#000;"></video>
+    </div>
+    <div style="padding:18px;display:flex;justify-content:center;">
+      <button onclick="adCapturar()" style="width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#1e7e4a;color:#fff;font-size:30px;line-height:1;">📸</button>
+    </div>
+  </div>
+
   <div class="screen" id="scr-chamados">
     <button class="btn btn-ghost" style="margin-bottom:12px;padding:10px;" onclick="ir('scr-home')">← Voltar</button>
     <button class="btn btn-orange" style="margin-bottom:14px;" onclick="abrirModalChamado()">➕ Abrir novo chamado</button>
@@ -1276,7 +1356,8 @@ function avConcluir(){
 }
 
 // ===== NAV =====
-function ir(scrId){ if(scrId==='scr-config'){ setTimeout(renderFila,0); setTimeout(renderPerfilCfg,0); }
+function ir(scrId){ if(scrId==='scr-ad'){ setTimeout(renderAD,0); }
+  if(scrId==='scr-config'){ setTimeout(renderFila,0); setTimeout(renderPerfilCfg,0); }
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.getElementById(scrId).classList.add('active');
   document.querySelectorAll('.bnav-link').forEach(a=>a.classList.remove('active'));
@@ -1373,9 +1454,14 @@ let fotoSaidaData = null;
 let horaEntrada = '';
 let horaSaida = '';
 
-// v36: mesma protecao do ponto (ver o bloco "A FOTO QUE NAO ABRIA").
-// Esta funcao atende as outras fotos do app e tinha o mesmo buraco:
-// sem onerror, foto que nao decodifica some sem avisar.
+// ⚠️ v37 — ESTA FUNCAO NAO RODA. NAO PERCA TEMPO AQUI.
+// Existe outra comprimirFoto mais abaixo no arquivo. Em JavaScript a
+// declaracao de baixo substitui a de cima, entao e a de baixo que o
+// app inteiro usa. Esta aqui sobrou de uma versao antiga e so e
+// chamada pela tela de "registro do dia", que nao esta mais no menu.
+// Em 01/12/2026 eu consertei ESTA achando que consertava as fotos do
+// app, e nao mudei nada. Se for mexer em compressao de foto, mexa na
+// de baixo.
 function comprimirFoto(file, maxKb, callback) {
   _decodificarFoto(file, function(img, iw, ih){
     {
@@ -1804,6 +1890,234 @@ function tentarBaixarCronograma(btn){
       btn.textContent = navigator.onLine ? '🔄 Tentar de novo' : '📵 Sem internet — tentar de novo';
     }
   }, 3500);
+}
+
+
+// ================================================================
+// v39 — ANTES E DEPOIS
+//
+// Para que serve: ha condominios em que a MJL nao faz o cronograma —
+// o Le Levant e assim, a rotina e deles. Mas o colaborador faz coisas
+// alem do combinado: lava a parede do play porque o sindico pediu,
+// limpa o corredor porque viu que precisava. Hoje isso nao fica em
+// lugar nenhum. No fim do mes a MJL manda a nota fiscal e nao tem o
+// que mostrar junto.
+//
+// Aqui ele registra sozinho, sem a MJL abrir nada antes: escreve o
+// que fez, diz quem pediu, tira a foto de antes e a de depois.
+//
+// POR QUE A CAMERA E DENTRO DO APP, e nao a do celular:
+//   A camera do Android grava a foto na memoria do aparelho e so
+//   depois entrega o arquivo. Com o celular cheio — e o do Claudio
+//   vive cheio — ela falha antes de o app ver qualquer coisa, e nao
+//   ha conserto possivel do nosso lado. Capturando aqui, a imagem vai
+//   do sensor para a tela e daqui para a fila, ja comprimida: NENHUM
+//   arquivo e gravado no celular. De quebra, nao existe HEIC, porque
+//   somos nos que escolhemos o formato.
+//   Se a camera do navegador nao abrir (permissao negada, aparelho
+//   antigo), cai no metodo antigo. Ninguem fica sem registrar.
+//
+// ONDE O REGISTRO VAI PARAR: na aba Avulsos, com origem 'colaborador'
+// e cobravel false. Reaproveita o caminho que ja existe — por isso o
+// Gestao ja lista em Avulsos > Concluidos com o relatorio antes/depois
+// pronto, e o Portal do Sindico ja mostra em "Servicos extras", sem
+// uma linha nova no Apps Script.
+// ================================================================
+var AD_CHIPS=['Síndico','Zelador','Porteiro','Morador','Eu mesmo'];
+var _adRasc=null, _adCamEtapa=null, _adStream=null;
+
+function adRasc(){
+  if(_adRasc) return _adRasc;
+  _adRasc=lerLocal('mjl_ad_rascunho_'+(colAtual?colAtual.id:''),null)||
+    {id:gid(),oque:'',quem:'',obs:'',local:'',antes:null,depois:null};
+  return _adRasc;
+}
+function adGravaRasc(){
+  var r=adRasc();
+  var el;
+  el=document.getElementById('ad-oque');  if(el) r.oque=el.value;
+  el=document.getElementById('ad-quem');  if(el) r.quem=el.value;
+  el=document.getElementById('ad-obs');   if(el) r.obs=el.value;
+  el=document.getElementById('ad-local'); if(el) r.local=el.value;
+  try{ salvarLocal('mjl_ad_rascunho_'+(colAtual?colAtual.id:''),r); }
+  catch(e){ alert('⚠️ Memória do aparelho cheia. Salve o registro antes de tirar mais fotos.'); }
+}
+function adLimpaRasc(){
+  _adRasc=null;
+  try{ localStorage.removeItem('mjl_ad_rascunho_'+(colAtual?colAtual.id:'')); }catch(e){}
+}
+function adLocais(){
+  var c=colAtual&&colAtual.clientes;
+  if(Array.isArray(c)) return c.filter(Boolean);
+  if(typeof c==='string'&&c) return c.split('|').map(function(x){return x.trim();}).filter(Boolean);
+  return (colAtual&&colAtual.cliente&&colAtual.cliente!=='—')?[colAtual.cliente]:[];
+}
+
+function adNovo(){
+  var r=adRasc();
+  var locs=adLocais();
+  var sel=document.getElementById('ad-local');
+  sel.innerHTML=locs.map(function(l){ return '<option>'+_escHTML(l)+'</option>'; }).join('');
+  if(!locs.length) sel.innerHTML='<option value="">— sem local no cadastro —</option>';
+  if(r.local&&locs.indexOf(r.local)>=0) sel.value=r.local; else r.local=sel.value||'';
+  document.getElementById('ad-local-area').style.display = locs.length>1 ? '' : 'none';
+  document.getElementById('ad-oque').value=r.oque||'';
+  document.getElementById('ad-quem').value=r.quem||'';
+  document.getElementById('ad-obs').value=r.obs||'';
+  document.getElementById('ad-aviso').innerHTML='';
+  document.getElementById('ad-chips').innerHTML=AD_CHIPS.map(function(c){
+    return '<button onclick="adChip(\''+c+'\')" style="background:#eef4f9;border:1.5px solid #cfe0ee;color:var(--brand);'+
+      'border-radius:16px;padding:6px 12px;font-size:13px;font-weight:700;font-family:inherit;">'+c+'</button>';
+  }).join('');
+  adPinta('antes'); adPinta('depois');
+  ir('scr-ad-novo');
+}
+function adChip(v){ var el=document.getElementById('ad-quem'); el.value=v; adGravaRasc(); }
+function adSair(){ adGravaRasc(); ir('scr-ad'); renderAD(); }
+
+function adPinta(etapa){
+  var r=adRasc(), box=document.getElementById('ad-box-'+etapa);
+  if(!box) return;
+  if(r[etapa]){
+    box.innerHTML='<img src="'+r[etapa]+'" style="width:100%;height:100%;object-fit:cover;">';
+    box.style.border='2px solid '+(etapa==='antes'?'var(--red)':'var(--green)');
+  } else {
+    box.innerHTML='<div style="font-size:30px;">📷</div><div style="font-size:11.5px;color:var(--text2);margin-top:3px;">tocar para tirar</div>';
+  }
+}
+
+// ---------- camera dentro do app ----------
+function adTirar(etapa){
+  _adCamEtapa=etapa;
+  document.getElementById('ad-cam-titulo').textContent = (etapa==='antes'?'Foto ANTES':'Foto DEPOIS');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ adFallback(etapa); return; }
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
+    .then(function(st){
+      _adStream=st;
+      var v=document.getElementById('ad-video');
+      v.srcObject=st; v.play().catch(function(){});
+      document.getElementById('ad-camera').classList.remove('hidden');
+      document.body.style.overflow='hidden';
+    })
+    .catch(function(){ adFallback(etapa); });
+}
+function adFecharCamera(){
+  try{ if(_adStream){ _adStream.getTracks().forEach(function(t){ t.stop(); }); } }catch(e){}
+  _adStream=null;
+  var v=document.getElementById('ad-video'); if(v) v.srcObject=null;
+  document.getElementById('ad-camera').classList.add('hidden');
+  document.body.style.overflow='';
+}
+function adCapturar(){
+  var v=document.getElementById('ad-video');
+  if(!v||!v.videoWidth){ alert('A câmera ainda está abrindo. Espere um instante e toque de novo.'); return; }
+  var max=900, w=v.videoWidth, h=v.videoHeight;
+  if(w>max||h>max){ if(w>h){h=Math.round(h*max/w);w=max;}else{w=Math.round(w*max/h);h=max;} }
+  var c=document.createElement('canvas'); c.width=w; c.height=h;
+  var ctx=c.getContext('2d');
+  ctx.drawImage(v,0,0,w,h);
+  try{
+    var ag=new Date();
+    var dh=ag.toLocaleDateString('pt-BR')+' '+ag.toTimeString().slice(0,5);
+    var loc=(document.getElementById('ad-local')||{}).value||(colAtual&&colAtual.cliente)||'';
+    if(typeof desenharCarimboFoto==='function') desenharCarimboFoto(c,ctx,loc,dh);
+  }catch(e){}
+  var q=0.7, img=c.toDataURL('image/jpeg',q);
+  while(img.length>110*1024*1.37&&q>0.2){ q-=0.1; img=c.toDataURL('image/jpeg',q); }
+  var r=adRasc(); r[_adCamEtapa]=img; adGravaRasc();
+  adPinta(_adCamEtapa);
+  adFecharCamera();
+}
+// Sem camera no navegador: volta para o metodo antigo, com o arquivo.
+function adFallback(etapa){
+  var inp=document.createElement('input');
+  inp.type='file'; inp.accept='image/*'; inp.capture='environment';
+  inp.onchange=function(ev){
+    var f=ev.target.files&&ev.target.files[0]; if(!f) return;
+    var rd=new FileReader();
+    rd.onload=function(e){
+      comprimirFoto(e.target.result,function(comp){
+        var r=adRasc(); r[etapa]=comp; adGravaRasc(); adPinta(etapa);
+      },(document.getElementById('ad-local')||{}).value||'');
+    };
+    rd.readAsDataURL(f);
+  };
+  inp.click();
+}
+
+// ---------- salvar ----------
+function adSalvar(){
+  var r=adRasc(); adGravaRasc();
+  var av=document.getElementById('ad-aviso');
+  function erro(t){ av.innerHTML='<div style="background:#fdf1f0;border:1.5px solid #f0c8c3;color:var(--red);border-radius:9px;padding:11px 12px;font-size:13px;font-weight:700;margin-bottom:11px;">'+t+'</div>'; }
+  if(!(r.oque||'').trim()){ erro('Escreva o que você fez.'); return; }
+  if(!r.antes){ erro('Falta a foto de ANTES.'); return; }
+  if(!r.depois){ erro('Falta a foto de DEPOIS.'); return; }
+  var local=r.local||(colAtual&&colAtual.cliente)||'';
+  if(!local||local==='—'){ erro('Sem local no seu cadastro. Avise a MJL.'); return; }
+
+  var ag=new Date();
+  var hoje=ag.toISOString().slice(0,10), hora=ag.toTimeString().slice(0,5);
+  var texto=(r.oque||'').trim();
+
+  // as duas fotos, amarradas pelo PONTO (o proprio texto do servico),
+  // que e como o relatorio casa antes com depois
+  ['antes','depois'].forEach(function(etapa){
+    adicionarPendente({acao:'salvarFoto',dados:{
+      tipo:'Avulso', etapa:etapa, refId:r.id,
+      colaboradorId:colAtual.id, colaboradorNome:colAtual.nome,
+      cliente:local, servico:texto,
+      ponto:texto, pontoId:r.id,
+      data:hoje, hora:hora, img:r[etapa], timestamp:Date.now()
+    }});
+  });
+
+  var reg={
+    id:r.id, status:'concluido',
+    origem:'colaborador', tipoRegistro:'antesdepois', cobravel:false,
+    cliente:local, servico:texto,
+    pedidoPor:(r.quem||'').trim(),
+    relatorio:(r.obs||'').trim(),
+    itens:[], pontos:[{id:r.id,nome:texto,antes:1,depois:1}],
+    data:hoje, inicioHora:hora, fimHora:hora,
+    executadoEm:hoje, executadoPorId:colAtual.id, executadoPorNome:colAtual.nome,
+    colaboradorId:colAtual.id, colaboradorNome:colAtual.nome
+  };
+  adicionarPendente({acao:'concluirAvulso',dados:reg});
+
+  // guarda uma copia no aparelho so para a lista desta tela
+  var meus=lerLocal('mjl_ad_meus_'+colAtual.id,[]);
+  meus.unshift({id:r.id,cliente:local,servico:texto,pedidoPor:reg.pedidoPor,
+                data:hoje,hora:hora,mini:r.depois});
+  try{ salvarLocal('mjl_ad_meus_'+colAtual.id,meus.slice(0,60)); }catch(e){}
+
+  adLimpaRasc();
+  ir('scr-ad'); renderAD();
+  mostrarSucesso('📸','Registrado!','A MJL recebeu o antes e o depois.');
+}
+
+function renderAD(){
+  var el=document.getElementById('ad-lista'); if(!el||!colAtual) return;
+  var meus=lerLocal('mjl_ad_meus_'+colAtual.id,[]);
+  var sub=document.getElementById('home-ad-sub');
+  var mes=new Date().toISOString().slice(0,7);
+  var nMes=meus.filter(function(m){ return String(m.data||'').slice(0,7)===mes; }).length;
+  if(sub) sub.textContent = nMes ? (nMes+' registro(s) este mês') : 'Registrar um serviço';
+  if(!meus.length){
+    el.innerHTML='<div class="card"><p style="color:var(--text3);font-size:13.5px;">Você ainda não registrou nenhum serviço aqui.</p></div>';
+    return;
+  }
+  el.innerHTML='<div style="font-size:12px;font-weight:800;letter-spacing:.5px;color:var(--text3);margin:4px 2px 8px;">JÁ REGISTRADOS</div>'+
+   meus.map(function(m){
+    return '<div class="card" style="margin-bottom:9px;display:flex;gap:11px;align-items:center;">'+
+      (m.mini?'<img src="'+m.mini+'" style="width:54px;height:54px;border-radius:8px;object-fit:cover;flex-shrink:0;">':'')+
+      '<div style="flex:1;min-width:0;">'+
+      '<div style="font-size:14.5px;font-weight:700;">'+_escHTML(m.servico||'')+'</div>'+
+      '<div style="font-size:11.5px;color:var(--text3);margin-top:2px;">📍 '+_escHTML(m.cliente||'')+' · '+
+        String(m.data||'').split('-').reverse().join('/')+(m.hora?(' às '+m.hora):'')+
+        (m.pedidoPor?(' · pedido por '+_escHTML(m.pedidoPor)):'')+'</div>'+
+      '</div></div>';
+  }).join('');
 }
 
 function renderCronograma(){
@@ -2468,11 +2782,21 @@ function salvarURLApp(){
 }
 
 // ===== FOTOS =====
+// ================================================================
+// v37 — ESTA e a comprimirFoto que o app usa.
+// Existe outra com o mesmo nome mais acima no arquivo; em JavaScript
+// a declaracao de baixo vence, entao aquela nunca roda. Em 01/12/2026
+// eu mesma consertei a de cima achando que estava consertando as
+// fotos do app — e nao mudei nada. Fica o aviso aqui e la.
+//
+// O conserto de verdade e este: a decodificacao passa pelo
+// _decodificarFoto, que abre HEIC. Antes, foto do iPhone caia no
+// onerror e seguia SEM compressao e SEM o carimbo de local e hora.
+// ================================================================
 function comprimirFoto(dataUrl,cb,local){
-  var img=new Image();
-  img.onload=function(){
+  _decodificarFoto(dataUrl,function(img,iw,ih){
     var canvas=document.createElement('canvas');
-    var w=img.width,h=img.height,max=800;
+    var w=iw,h=ih,max=800;
     if(w>max||h>max){ if(w>h){h=Math.round(h*max/w);w=max;}else{w=Math.round(w*max/h);h=max;} }
     canvas.width=w;canvas.height=h;
     var ctx=canvas.getContext('2d');
@@ -2489,9 +2813,12 @@ function comprimirFoto(dataUrl,cb,local){
     var q=0.7,r=canvas.toDataURL('image/jpeg',q);
     while(r.length>120*1024*1.37&&q>0.2){q-=0.1;r=canvas.toDataURL('image/jpeg',q);}
     cb(r);
-  };
-  img.onerror=function(){cb(dataUrl);};
-  img.src=dataUrl;
+  }, function(){
+    // Nao deu de jeito nenhum: segue com o original, como antes, para
+    // nao travar quem esta no posto. A foto sobe sem carimbo — e a MJL
+    // ve no Gestao que aquela foto saiu sem o selo.
+    cb(dataUrl);
+  });
 }
 function addFotos(e,gridId,dataKey,local){
   if(!fotosData[dataKey])fotosData[dataKey]=[];
@@ -2816,6 +3143,23 @@ function desenharCarimboFoto(canvas, ctx, linha1, linha2){
 // fazer. Silencio, nunca mais.
 // ================================================================
 function _decodificarFoto(file, ok, falhou){
+  // v37: boa parte do app ja leu a foto e passa um dataURL, nao o
+  // arquivo. createImageBitmap so aceita Blob — entao converte antes.
+  // E por aqui que o HEIC do iPhone passa a abrir TAMBEM nas outras
+  // fotos (cronograma, chamados, supervisao, avulsos), nao so no ponto.
+  if(typeof file === 'string'){
+    if(typeof fetch === 'function' && typeof createImageBitmap === 'function'){
+      try{
+        fetch(file).then(function(r){ return r.blob(); })
+          .then(function(b){ return createImageBitmap(b); })
+          .then(function(bmp){ ok(bmp, bmp.width, bmp.height); })
+          .catch(function(){ _decodificarPorSrc(file, ok, falhou); });
+        return;
+      }catch(e){}
+    }
+    _decodificarPorSrc(file, ok, falhou);
+    return;
+  }
   if(typeof createImageBitmap === 'function'){
     try{
       createImageBitmap(file).then(function(bmp){ ok(bmp, bmp.width, bmp.height); })
@@ -2824,6 +3168,14 @@ function _decodificarFoto(file, ok, falhou){
     }catch(e){}
   }
   _decodificarPorURL(file, ok, falhou);
+}
+// Caminho final: joga a string direto num <img>. Com onerror, que era
+// exatamente o que faltava.
+function _decodificarPorSrc(str, ok, falhou){
+  var img = new Image();
+  img.onload = function(){ ok(img, img.naturalWidth || img.width, img.naturalHeight || img.height); };
+  img.onerror = function(){ falhou('o formato dessa foto nao abriu no navegador'); };
+  img.src = str;
 }
 function _decodificarPorURL(file, ok, falhou){
   var url;
@@ -3236,7 +3588,7 @@ function initPonto(){
 checkOnline();
 
 // ===== v12: selinho de versão + contador da fila (diagnóstico visível) =====
-const APP_VERSAO='v37';
+const APP_VERSAO='v39';
 (function(){
   const b=document.createElement('div');
   b.id='mjl-versao-badge';
