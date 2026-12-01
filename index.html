@@ -678,6 +678,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
         </div>
       </label>
       <img id="ps-foto-prev" src="" style="width:100%;border-radius:var(--r-sm);max-height:220px;object-fit:cover;display:none;margin-top:8px;">
+      <!-- v36: ate aqui, foto que nao abria falhava em SILENCIO -->
+      <div id="ps-foto-erro" class="hidden" style="margin-top:9px;background:#fdf1f0;border:1.5px solid #f0c8c3;color:#c0392b;border-radius:9px;padding:11px 12px;font-size:12.5px;line-height:1.5;font-weight:600;"></div>
     </div>
 
     <button class="btn btn-green" id="btn-confirmar-ps" onclick="confirmarPontoStep()" disabled style="margin-top:4px;">
@@ -1371,13 +1373,14 @@ let fotoSaidaData = null;
 let horaEntrada = '';
 let horaSaida = '';
 
+// v36: mesma protecao do ponto (ver o bloco "A FOTO QUE NAO ABRIA").
+// Esta funcao atende as outras fotos do app e tinha o mesmo buraco:
+// sem onerror, foto que nao decodifica some sem avisar.
 function comprimirFoto(file, maxKb, callback) {
-  const reader = new FileReader();
-  reader.onload = function(e) {
-    const img = new Image();
-    img.onload = function() {
+  _decodificarFoto(file, function(img, iw, ih){
+    {
       const canvas = document.createElement('canvas');
-      let w = img.width, h = img.height;
+      let w = iw, h = ih;
       const maxSize = 800;
       if (w > maxSize || h > maxSize) {
         if (w > h) { h = Math.round(h * maxSize / w); w = maxSize; }
@@ -1394,10 +1397,13 @@ function comprimirFoto(file, maxKb, callback) {
         result = canvas.toDataURL('image/jpeg', quality);
       }
       callback(result);
-    };
-    img.src = e.target.result;
-  };
-  reader.readAsDataURL(file);
+    }
+  }, function(motivo){
+    alert('Nao consegui usar essa foto (' + motivo + ').\n\n'
+      + 'No iPhone: Ajustes > Camera > Formatos > Mais Compativel.\n'
+      + 'No Android: confira se ha espaco livre no aparelho.\n\n'
+      + 'Tente tirar a foto de novo.');
+  });
 }
 
 function fotoEntrada(e) {
@@ -2728,14 +2734,78 @@ function desenharCarimboFoto(canvas, ctx, linha1, linha2){
   });
 }
 
+// ================================================================
+// v36 — A FOTO QUE NAO ABRIA, E NINGUEM FICAVA SABENDO
+//
+// Em 30/11/2026 o Claudio e a Marjorie, em aparelhos diferentes
+// (Motorola e iPhone), bateram a foto do ponto e o botao "Confirmar"
+// continuou cinza. Nenhum erro na tela. O ponto simplesmente nao
+// acontecia, e os dois achavam que tinham batido.
+//
+// A causa estava aqui: a foto era lida com FileReader, virava um
+// texto base64 e so entao ia para um <img> para ser decodificada.
+// Esse caminho tinha `img.onload` e NAO tinha `img.onerror`. Quando
+// a imagem nao decodificava, o onload nunca disparava, `fotoPS`
+// ficava nula, o botao nunca ligava — e nada era dito.
+//
+// Duas coisas diferentes caem nesse mesmo buraco:
+//   iPhone  — a camera entrega HEIC. O <img> nao abre HEIC vindo
+//             como base64, e falha sem avisar.
+//   Android — com o aparelho sem espaco, a camera nao consegue
+//             gravar o arquivo e devolve algo vazio ou cortado.
+//
+// E havia um agravante de memoria: uma foto de 12 MP vira uma
+// string base64 de varios MB SO para ser decodificada. Em celular
+// apertado, isso sozinho ja derruba a pagina.
+//
+// Agora: createImageBitmap primeiro (abre HEIC e nao cria base64
+// nenhuma), depois objectURL (tambem sem base64), e so entao o
+// caminho antigo. Se os tres falharem, a pessoa VE o motivo e o que
+// fazer. Silencio, nunca mais.
+// ================================================================
+function _decodificarFoto(file, ok, falhou){
+  if(typeof createImageBitmap === 'function'){
+    try{
+      createImageBitmap(file).then(function(bmp){ ok(bmp, bmp.width, bmp.height); })
+        .catch(function(){ _decodificarPorURL(file, ok, falhou); });
+      return;
+    }catch(e){}
+  }
+  _decodificarPorURL(file, ok, falhou);
+}
+function _decodificarPorURL(file, ok, falhou){
+  var url;
+  try{ url = URL.createObjectURL(file); }
+  catch(e){ falhou('nao consegui abrir o arquivo da foto'); return; }
+  var img = new Image();
+  img.onload = function(){
+    ok(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
+    try{ URL.revokeObjectURL(url); }catch(e){}
+  };
+  img.onerror = function(){
+    try{ URL.revokeObjectURL(url); }catch(e){}
+    falhou('o formato dessa foto nao abriu no navegador');
+  };
+  img.src = url;
+}
+// Mensagem unica, em portugues, com o que a pessoa pode fazer.
+function _avisoFotoFalhou(motivo){
+  return '⚠️ Nao consegui usar essa foto (' + motivo + ').<br><br>'
+    + '<strong>No iPhone:</strong> Ajustes → Camera → Formatos → marque '
+    + '<strong>Mais Compativel</strong>. Depois tire a foto de novo.<br><br>'
+    + '<strong>No Android:</strong> veja se o celular tem espaco livre '
+    + '(Configuracoes → Armazenamento). Sem espaco, a camera nao consegue salvar.<br><br>'
+    + 'Se continuar, avise a MJL e registre o horario — nao fique sem bater o ponto.';
+}
+
 function capturarFotoPS(e){
   var file = e.target.files[0]; if(!file) return;
-  var reader = new FileReader();
-  reader.onload = function(ev){
-    var img = new Image();
-    img.onload = function(){
+  var cxErro = document.getElementById('ps-foto-erro');
+  if(cxErro){ cxErro.classList.add('hidden'); cxErro.innerHTML=''; }
+  _decodificarFoto(file, function(img, iw, ih){
+    {
       var canvas = document.createElement('canvas');
-      var w=img.width, h=img.height, max=640;
+      var w=iw, h=ih, max=640;
       if(w>max||h>max){ if(w>h){h=Math.round(h*max/w);w=max;}else{w=Math.round(w*max/h);h=max;} }
       canvas.width=w; canvas.height=h;
       var ctx = canvas.getContext('2d');
@@ -2755,10 +2825,17 @@ function capturarFotoPS(e){
       var btn = document.getElementById('ps-foto-btn');
       if(btn) btn.style.display='none';
       verificarBtnPS();
-    };
-    img.src = ev.target.result;
-  };
-  reader.readAsDataURL(file);
+    }
+  }, function(motivo){
+    // v36: falhou — e agora a pessoa fica sabendo, em vez de olhar
+    // para um botao cinza sem explicacao.
+    fotoPS = null;
+    var cx = document.getElementById('ps-foto-erro');
+    if(cx){ cx.innerHTML = _avisoFotoFalhou(motivo); cx.classList.remove('hidden'); }
+    var bt = document.getElementById('ps-foto-btn');
+    if(bt) bt.style.display='';
+    verificarBtnPS();
+  });
 }
 
 function verificarBtnPS(){
@@ -3107,7 +3184,7 @@ function initPonto(){
 checkOnline();
 
 // ===== v12: selinho de versão + contador da fila (diagnóstico visível) =====
-const APP_VERSAO='v35';
+const APP_VERSAO='v36';
 (function(){
   const b=document.createElement('div');
   b.id='mjl-versao-badge';
