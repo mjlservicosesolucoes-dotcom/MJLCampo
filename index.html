@@ -1924,27 +1924,67 @@ function tentarBaixarCronograma(btn){
 // uma linha nova no Apps Script.
 // ================================================================
 var AD_CHIPS=['Síndico','Zelador','Porteiro','Morador','Eu mesmo'];
-var _adRasc=null, _adCamEtapa=null, _adStream=null;
+var _adAtual=null, _adCamEtapa=null, _adStream=null;
+// _adCache: o rascunho ABERTO agora, como objeto vivo na memoria.
+// Sem ele, cada adRasc() relia o localStorage e devolvia uma COPIA
+// nova — a foto que acabou de ser tirada era escrita numa copia e a
+// gravacao seguinte salvava outra, sem a foto. Pego no teste: o
+// "antes" sumia na hora.
+var _adCache=null;
+var AD_MAX_ABERTOS=10;
 
+// ---------- v40: VARIOS REGISTROS ABERTOS AO MESMO TEMPO ----------
+// A v39 guardava UM rascunho so. Na pratica nao serve: o colaborador
+// tira o "antes" da parede do play, e antes de terminar alguem pede
+// outra coisa. Com um rascunho so, comecar o segundo apagava o
+// primeiro. Agora cada servico comecado e um registro proprio, e eles
+// ficam listados no topo da tela com botao Continuar — o mesmo
+// desenho das visitas de supervisao, que ja podem ser varias abertas.
+function _adKey(){ return 'mjl_ad_abertos_'+(colAtual?colAtual.id:''); }
+function adAbertos(){
+  var l=lerLocal(_adKey(),null);
+  if(!Array.isArray(l)){
+    // migra o rascunho unico da v39, para ninguem perder o que comecou
+    l=[];
+    var velho=lerLocal('mjl_ad_rascunho_'+(colAtual?colAtual.id:''),null);
+    if(velho&&(velho.antes||velho.depois||(velho.oque||'').trim())) l.push(velho);
+    try{ salvarLocal(_adKey(),l); localStorage.removeItem('mjl_ad_rascunho_'+(colAtual?colAtual.id:'')); }catch(e){}
+  }
+  return l;
+}
+function adGravaAbertos(l){
+  try{ salvarLocal(_adKey(),l); }
+  catch(e){ alert('⚠️ Memória do aparelho cheia. Salve um registro que já esteja pronto para liberar espaço.'); }
+}
 function adRasc(){
-  if(_adRasc) return _adRasc;
-  _adRasc=lerLocal('mjl_ad_rascunho_'+(colAtual?colAtual.id:''),null)||
-    {id:gid(),oque:'',quem:'',obs:'',local:'',antes:null,depois:null};
-  return _adRasc;
+  if(_adCache && _adCache.id===_adAtual) return _adCache;
+  var l=adAbertos();
+  for(var i=0;i<l.length;i++) if(l[i].id===_adAtual){ _adCache=l[i]; return _adCache; }
+  var novo={id:_adAtual||gid(),oque:'',quem:'',obs:'',local:'',antes:null,depois:null,criadoEm:Date.now()};
+  _adAtual=novo.id; l.push(novo); adGravaAbertos(l); _adCache=novo;
+  return novo;
 }
 function adGravaRasc(){
-  var r=adRasc();
-  var el;
+  var r=adRasc(), el;
   el=document.getElementById('ad-oque');  if(el) r.oque=el.value;
   el=document.getElementById('ad-quem');  if(el) r.quem=el.value;
   el=document.getElementById('ad-obs');   if(el) r.obs=el.value;
   el=document.getElementById('ad-local'); if(el) r.local=el.value;
-  try{ salvarLocal('mjl_ad_rascunho_'+(colAtual?colAtual.id:''),r); }
-  catch(e){ alert('⚠️ Memória do aparelho cheia. Salve o registro antes de tirar mais fotos.'); }
+  var l=adAbertos(), achou=false;
+  for(var i=0;i<l.length;i++) if(l[i].id===r.id){ l[i]=r; achou=true; }
+  if(!achou) l.push(r);
+  adGravaAbertos(l);
 }
-function adLimpaRasc(){
-  _adRasc=null;
-  try{ localStorage.removeItem('mjl_ad_rascunho_'+(colAtual?colAtual.id:'')); }catch(e){}
+function adFechaAberto(id){
+  var l=adAbertos().filter(function(x){ return x.id!==id; });
+  adGravaAbertos(l);
+}
+function adDescartar(id,ev){
+  if(ev&&ev.stopPropagation) ev.stopPropagation();
+  if(!confirm('Descartar este registro começado? As fotos tiradas serão perdidas.')) return;
+  if(_adCache&&_adCache.id===id) _adCache=null;
+  if(_adAtual===id) _adAtual=null;
+  adFechaAberto(id); renderAD();
 }
 function adLocais(){
   var c=colAtual&&colAtual.clientes;
@@ -1954,11 +1994,21 @@ function adLocais(){
 }
 
 function adNovo(){
-  var r=adRasc();
-  var locs=adLocais();
+  if(adAbertos().length>=AD_MAX_ABERTOS){
+    alert('Você já tem '+AD_MAX_ABERTOS+' registros começados. Termine ou descarte algum antes de abrir outro.');
+    return;
+  }
+  _adCache=null; _adAtual=gid();
+  adRasc();          // cria e grava o registro novo
+  adMontaForm();
+}
+function adAbrir(id){ _adCache=null; _adAtual=id; adMontaForm(); }
+
+function adMontaForm(){
+  var r=adRasc(), locs=adLocais();
   var sel=document.getElementById('ad-local');
-  sel.innerHTML=locs.map(function(l){ return '<option>'+_escHTML(l)+'</option>'; }).join('');
-  if(!locs.length) sel.innerHTML='<option value="">— sem local no cadastro —</option>';
+  sel.innerHTML=locs.length?locs.map(function(l){ return '<option>'+_escHTML(l)+'</option>'; }).join('')
+                           :'<option value="">— sem local no cadastro —</option>';
   if(r.local&&locs.indexOf(r.local)>=0) sel.value=r.local; else r.local=sel.value||'';
   document.getElementById('ad-local-area').style.display = locs.length>1 ? '' : 'none';
   document.getElementById('ad-oque').value=r.oque||'';
@@ -1983,6 +2033,7 @@ function adPinta(etapa){
     box.style.border='2px solid '+(etapa==='antes'?'var(--red)':'var(--green)');
   } else {
     box.innerHTML='<div style="font-size:30px;">📷</div><div style="font-size:11.5px;color:var(--text2);margin-top:3px;">tocar para tirar</div>';
+    box.style.border='2px dashed '+(etapa==='antes'?'#e3b4ad':'#a9d4bb');
   }
 }
 
@@ -2028,7 +2079,6 @@ function adCapturar(){
   adPinta(_adCamEtapa);
   adFecharCamera();
 }
-// Sem camera no navegador: volta para o metodo antigo, com o arquivo.
 function adFallback(etapa){
   var inp=document.createElement('input');
   inp.type='file'; inp.accept='image/*'; inp.capture='environment';
@@ -2060,8 +2110,6 @@ function adSalvar(){
   var hoje=ag.toISOString().slice(0,10), hora=ag.toTimeString().slice(0,5);
   var texto=(r.oque||'').trim();
 
-  // as duas fotos, amarradas pelo PONTO (o proprio texto do servico),
-  // que e como o relatorio casa antes com depois
   ['antes','depois'].forEach(function(etapa){
     adicionarPendente({acao:'salvarFoto',dados:{
       tipo:'Avulso', etapa:etapa, refId:r.id,
@@ -2085,39 +2133,60 @@ function adSalvar(){
   };
   adicionarPendente({acao:'concluirAvulso',dados:reg});
 
-  // guarda uma copia no aparelho so para a lista desta tela
   var meus=lerLocal('mjl_ad_meus_'+colAtual.id,[]);
   meus.unshift({id:r.id,cliente:local,servico:texto,pedidoPor:reg.pedidoPor,
                 data:hoje,hora:hora,mini:r.depois});
   try{ salvarLocal('mjl_ad_meus_'+colAtual.id,meus.slice(0,60)); }catch(e){}
 
-  adLimpaRasc();
+  adFechaAberto(r.id);
+  _adAtual=null; _adCache=null;
   ir('scr-ad'); renderAD();
   mostrarSucesso('📸','Registrado!','A MJL recebeu o antes e o depois.');
 }
 
 function renderAD(){
   var el=document.getElementById('ad-lista'); if(!el||!colAtual) return;
-  var meus=lerLocal('mjl_ad_meus_'+colAtual.id,[]);
-  var sub=document.getElementById('home-ad-sub');
+  var abertos=adAbertos(), meus=lerLocal('mjl_ad_meus_'+colAtual.id,[]);
   var mes=new Date().toISOString().slice(0,7);
   var nMes=meus.filter(function(m){ return String(m.data||'').slice(0,7)===mes; }).length;
-  if(sub) sub.textContent = nMes ? (nMes+' registro(s) este mês') : 'Registrar um serviço';
-  if(!meus.length){
-    el.innerHTML='<div class="card"><p style="color:var(--text3);font-size:13.5px;">Você ainda não registrou nenhum serviço aqui.</p></div>';
-    return;
+  var sub=document.getElementById('home-ad-sub');
+  if(sub) sub.textContent = abertos.length ? (abertos.length+' começado(s) — falta terminar')
+                          : (nMes ? (nMes+' registro(s) este mês') : 'Registrar um serviço');
+  var h='';
+
+  if(abertos.length){
+    h+='<div style="font-size:12px;font-weight:800;letter-spacing:.5px;color:var(--orange,#e67e22);margin:4px 2px 8px;">⏳ COMEÇADOS — FALTA TERMINAR</div>';
+    abertos.forEach(function(a){
+      var falta = !a.antes ? 'falta a foto ANTES' : (!a.depois ? 'falta a foto DEPOIS' : 'falta salvar');
+      h+='<div class="card" style="margin-bottom:9px;border:2px solid var(--orange,#e67e22);background:#fff8ed;display:flex;gap:11px;align-items:center;cursor:pointer;" onclick="adAbrir(\''+a.id+'\')">'+
+        (a.antes?'<img src="'+a.antes+'" style="width:54px;height:54px;border-radius:8px;object-fit:cover;flex-shrink:0;">':'<div style="width:54px;height:54px;border-radius:8px;background:#f3e4cd;display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0;">📷</div>')+
+        '<div style="flex:1;min-width:0;">'+
+        '<div style="font-size:14.5px;font-weight:800;">'+_escHTML((a.oque||'').trim()||'(sem descrição ainda)')+'</div>'+
+        '<div style="font-size:12px;color:#8a5a00;font-weight:700;margin-top:2px;">'+falta+'</div>'+
+        (a.local?'<div style="font-size:11.5px;color:var(--text3);">📍 '+_escHTML(a.local)+'</div>':'')+
+        '</div>'+
+        '<button onclick="adDescartar(\''+a.id+'\',event)" style="background:none;border:none;color:var(--text3);font-size:20px;padding:6px 2px;">✕</button>'+
+        '<div style="font-size:20px;color:var(--orange,#e67e22);">›</div>'+
+      '</div>';
+    });
   }
-  el.innerHTML='<div style="font-size:12px;font-weight:800;letter-spacing:.5px;color:var(--text3);margin:4px 2px 8px;">JÁ REGISTRADOS</div>'+
-   meus.map(function(m){
-    return '<div class="card" style="margin-bottom:9px;display:flex;gap:11px;align-items:center;">'+
-      (m.mini?'<img src="'+m.mini+'" style="width:54px;height:54px;border-radius:8px;object-fit:cover;flex-shrink:0;">':'')+
-      '<div style="flex:1;min-width:0;">'+
-      '<div style="font-size:14.5px;font-weight:700;">'+_escHTML(m.servico||'')+'</div>'+
-      '<div style="font-size:11.5px;color:var(--text3);margin-top:2px;">📍 '+_escHTML(m.cliente||'')+' · '+
-        String(m.data||'').split('-').reverse().join('/')+(m.hora?(' às '+m.hora):'')+
-        (m.pedidoPor?(' · pedido por '+_escHTML(m.pedidoPor)):'')+'</div>'+
-      '</div></div>';
-  }).join('');
+
+  if(meus.length){
+    h+='<div style="font-size:12px;font-weight:800;letter-spacing:.5px;color:var(--text3);margin:16px 2px 8px;">JÁ REGISTRADOS</div>'+
+      meus.map(function(m){
+        return '<div class="card" style="margin-bottom:9px;display:flex;gap:11px;align-items:center;">'+
+          (m.mini?'<img src="'+m.mini+'" style="width:54px;height:54px;border-radius:8px;object-fit:cover;flex-shrink:0;">':'')+
+          '<div style="flex:1;min-width:0;">'+
+          '<div style="font-size:14.5px;font-weight:700;">'+_escHTML(m.servico||'')+'</div>'+
+          '<div style="font-size:11.5px;color:var(--text3);margin-top:2px;">📍 '+_escHTML(m.cliente||'')+' · '+
+            String(m.data||'').split('-').reverse().join('/')+(m.hora?(' às '+m.hora):'')+
+            (m.pedidoPor?(' · pedido por '+_escHTML(m.pedidoPor)):'')+'</div>'+
+          '</div></div>';
+      }).join('');
+  }
+
+  if(!h) h='<div class="card"><p style="color:var(--text3);font-size:13.5px;">Você ainda não registrou nenhum serviço aqui.</p></div>';
+  el.innerHTML=h;
 }
 
 function renderCronograma(){
@@ -3588,7 +3657,7 @@ function initPonto(){
 checkOnline();
 
 // ===== v12: selinho de versão + contador da fila (diagnóstico visível) =====
-const APP_VERSAO='v39';
+const APP_VERSAO='v40';
 (function(){
   const b=document.createElement('div');
   b.id='mjl-versao-badge';
